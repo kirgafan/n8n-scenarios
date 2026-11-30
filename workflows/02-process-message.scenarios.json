@@ -1,0 +1,349 @@
+{
+  "workflow": "02-process-message.json",
+  "scenarios": [
+    {
+      "name": "hot lead gets a reply draft",
+      "trigger": [
+        {
+          "json": {
+            "message": {
+              "message_id": "fixture:lead",
+              "source": "gmail",
+              "channel": "email",
+              "received_at": "2026-01-15T10:00:00.000Z",
+              "from_email": "sender@example.test",
+              "to": [
+                "hello@studio.example.test"
+              ],
+              "subject": "Quote for a new website",
+              "text": "Our budget is EUR 15,000 for a new website. Can we arrange a call this week?"
+            }
+          }
+        }
+      ],
+      "mocks": {
+        "Load brands": [
+          {
+            "json": {
+              "brand_id": "studio",
+              "name": "Studio",
+              "inbound_addresses": "hello@studio.example.test"
+            }
+          }
+        ],
+        "Claude · classify": [
+          {
+            "json": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"brand\":\"studio\",\"type\":\"lead\",\"urgency\":\"normal\",\"language\":\"en\",\"summary\":\"A quote for a new website\",\"lead_score\":85,\"contact\":{\"name\":null,\"company\":null,\"website\":null,\"budget\":\"EUR 15,000\",\"phone\":null},\"needs_human\":false,\"reason\":\"Budget confirmed.\"}"
+                }
+              ]
+            }
+          }
+        ],
+        "Load brand FAQ": [
+          {
+            "json": {
+              "content": "Reply with a quote after a discovery call."
+            }
+          }
+        ],
+        "Claude · draft reply": [
+          {
+            "json": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"subject\":\"Re: Quote for a new website\",\"body\":\"Could we schedule a call?\",\"notes\":\"\"}"
+                }
+              ]
+            }
+          }
+        ],
+        "Create Gmail draft": [
+          {
+            "json": {
+              "id": "fixture-draft"
+            }
+          }
+        ],
+        "Log to CRM": [
+          {
+            "json": {
+              "appended": true
+            }
+          }
+        ],
+        "Telegram alert": [
+          {
+            "json": {
+              "ok": true
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ran": [
+          "Create Gmail draft",
+          "Prepare CRM row",
+          "Telegram alert"
+        ],
+        "output": {
+          "Parse draft": {
+            "count": 1,
+            "fields": {
+              "json.draft.to": "sender@example.test",
+              "json.draft.subject": "Re: Quote for a new website"
+            }
+          },
+          "Prepare CRM row": {
+            "count": 1,
+            "fields": {
+              "json.message_id": "fixture:lead",
+              "json.type": "lead",
+              "json.hot": true,
+              "json.draft": "yes",
+              "json.needs_human": false,
+              "json.budget": "EUR 15,000"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "classifier returns zero items",
+      "trigger": [
+        {
+          "json": {
+            "message": {
+              "message_id": "fixture:empty",
+              "source": "gmail",
+              "channel": "email",
+              "received_at": "2026-01-15T10:00:00.000Z",
+              "from_email": "sender@example.test",
+              "to": [
+                "hello@studio.example.test"
+              ],
+              "subject": "Checking availability",
+              "text": "Checking availability"
+            }
+          }
+        }
+      ],
+      "mocks": {
+        "Load brands": [
+          {
+            "json": {
+              "brand_id": "studio",
+              "name": "Studio",
+              "inbound_addresses": "hello@studio.example.test"
+            }
+          }
+        ],
+        "Claude · classify": [],
+        "Load brand FAQ": [],
+        "Claude · draft reply": [],
+        "Create Gmail draft": [],
+        "Log to CRM": [
+          {
+            "json": {
+              "appended": true
+            }
+          }
+        ],
+        "Telegram alert": [
+          {
+            "json": {
+              "ok": true
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ran": [
+          "Claude · classify"
+        ],
+        "notRan": [
+          "Parse classification",
+          "Log to CRM",
+          "Telegram alert"
+        ],
+        "output": {
+          "Claude · classify": {
+            "count": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "classifier reports HTTP 429",
+      "trigger": [
+        {
+          "json": {
+            "message": {
+              "message_id": "fixture:limited",
+              "source": "gmail",
+              "channel": "email",
+              "received_at": "2026-01-15T10:00:00.000Z",
+              "from_email": "sender@example.test",
+              "to": [
+                "hello@studio.example.test"
+              ],
+              "subject": "Quote request",
+              "text": "Quote request"
+            }
+          }
+        }
+      ],
+      "mocks": {
+        "Load brands": [
+          {
+            "json": {
+              "brand_id": "studio",
+              "name": "Studio",
+              "inbound_addresses": "hello@studio.example.test"
+            }
+          }
+        ],
+        "Claude · classify": [
+          {
+            "json": {
+              "error": {
+                "message": "429 Too Many Requests",
+                "httpCode": "429"
+              }
+            }
+          }
+        ],
+        "Load brand FAQ": [],
+        "Claude · draft reply": [],
+        "Create Gmail draft": [],
+        "Log to CRM": [
+          {
+            "json": {
+              "appended": true
+            }
+          }
+        ],
+        "Telegram alert": [
+          {
+            "json": {
+              "ok": true
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ran": [
+          "Parse classification",
+          "Log to CRM",
+          "Telegram alert"
+        ],
+        "notRan": [
+          "Load brand FAQ",
+          "Create Gmail draft"
+        ],
+        "output": {
+          "Prepare CRM row": {
+            "count": 1,
+            "fields": {
+              "json.message_id": "fixture:limited",
+              "json.type": "other",
+              "json.brand": "studio",
+              "json.needs_human": true,
+              "json.draft": "no",
+              "json.notes": "AI triage failed (API error: 429 Too Many Requests). Please classify it manually."
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "classifier returns invalid JSON",
+      "trigger": [
+        {
+          "json": {
+            "message": {
+              "message_id": "fixture:invalid",
+              "source": "gmail",
+              "channel": "email",
+              "received_at": "2026-01-15T10:00:00.000Z",
+              "from_email": "sender@example.test",
+              "to": [
+                "hello@studio.example.test"
+              ],
+              "subject": "Hallo",
+              "text": "Hallo"
+            }
+          }
+        }
+      ],
+      "mocks": {
+        "Load brands": [
+          {
+            "json": {
+              "brand_id": "studio",
+              "name": "Studio",
+              "inbound_addresses": "hello@studio.example.test"
+            }
+          }
+        ],
+        "Claude · classify": [
+          {
+            "json": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "not json"
+                }
+              ]
+            }
+          }
+        ],
+        "Load brand FAQ": [],
+        "Claude · draft reply": [],
+        "Create Gmail draft": [],
+        "Log to CRM": [
+          {
+            "json": {
+              "appended": true
+            }
+          }
+        ],
+        "Telegram alert": [
+          {
+            "json": {
+              "ok": true
+            }
+          }
+        ]
+      },
+      "expect": {
+        "ran": [
+          "Parse classification",
+          "Log to CRM",
+          "Telegram alert"
+        ],
+        "notRan": [
+          "Load brand FAQ",
+          "Create Gmail draft"
+        ],
+        "output": {
+          "Prepare CRM row": {
+            "count": 1,
+            "fields": {
+              "json.message_id": "fixture:invalid",
+              "json.type": "other",
+              "json.brand": "studio",
+              "json.needs_human": true,
+              "json.draft": "no",
+              "json.notes": "AI triage failed (reply was not valid JSON). Please classify it manually."
+            }
+          }
+        }
+      }
+    }
+  ]
+}
