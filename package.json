@@ -11,10 +11,10 @@
   "homepage": "https://github.com/kirgafan/n8n-scenarios#readme",
   "bugs": "https://github.com/kirgafan/n8n-scenarios/issues",
   "type": "module",
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=20" },
+  "bin": { "n8n-scenarios": "./bin/n8n-scenarios.js" },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "demo": "node bin/n8n-scenarios.js run workflows/02-process-message.scenarios.json"
   }
 }
