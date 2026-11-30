@@ -1,0 +1,39 @@
+name: Test scenario runner
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        node: [20, 24]
+        include:
+          - os: windows-latest
+            node: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify n8n output, cancellation and linked AI fixtures
+        run: node --test test/runner.test.js test/transform-live.test.js
+        env:
+          N8N_SCENARIOS_DOCKER_TEST: '1'
+      - name: Run the inbound-router scenarios
+        run: node bin/n8n-scenarios.js run workflows/02-process-message.scenarios.json --format github
+      - name: Verify a failing assertion through the CLI
+        run: node scripts/check-failure.js
